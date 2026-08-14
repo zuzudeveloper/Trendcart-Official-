@@ -1,0 +1,2369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0"
+  />
+
+  <meta
+    name="description"
+    content="Trendcart Official - Budget & Smart Gadgets Store. Discover trending gadgets, smart accessories and great deals."
+  />
+
+  <meta name="theme-color" content="#0f172a" />
+
+  <title>Trendcart Official — Budget & Smart Gadgets</title>
+
+  <!-- =========================================================
+       TAILWIND CSS CDN
+  ========================================================== -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            brand: {
+              50: "#eff6ff",
+              100: "#dbeafe",
+              500: "#2563eb",
+              600: "#1d4ed8",
+              700: "#1e40af",
+              900: "#172554"
+            }
+          },
+          boxShadow: {
+            soft: "0 10px 40px rgba(15,23,42,.08)"
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- =========================================================
+       ICONS
+  ========================================================== -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <!-- =========================================================
+       FIREBASE + FIRESTORE
+  ========================================================== -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
+    import { getAnalytics } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-analytics.js";
+
+    import {
+      getFirestore,
+      collection,
+      getDocs,
+      query,
+      orderBy
+    } from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
+
+    // =========================================================
+    // FIREBASE CONFIGURATION
+    // =========================================================
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyDzRVQyn5ZpKT6AmN_IMpgAuIltDh8nAh8",
+      authDomain: "trendcart-official.firebaseapp.com",
+      projectId: "trendcart-official",
+      storageBucket: "trendcart-official.firebasestorage.app",
+      messagingSenderId: "225931408532",
+      appId: "1:225931408532:web:584c9c58d99d3f2c47f081",
+      measurementId: "G-JLQLY28855"
+    };
+
+    // Initialize Firebase
+    const app = initializeApp(firebaseConfig);
+
+    // Analytics can fail in some local/browser environments.
+    // The store itself will continue working.
+    let analytics = null;
+
+    try {
+      analytics = getAnalytics(app);
+    } catch (error) {
+      console.warn("Firebase Analytics unavailable:", error);
+    }
+
+    // Initialize Firestore
+    const db = getFirestore(app);
+
+    // Make Firebase database available to the application.
+    window.trendcartDB = db;
+
+    // =========================================================
+    // FIRESTORE PRODUCT FETCHER
+    //
+    // Expected collection:
+    //
+    // products
+    //
+    // Example document:
+    //
+    // {
+    //   name: "Smart Watch",
+    //   description: "Bluetooth smart watch",
+    //   image: "https://...",
+    //   originalPrice: 2999,
+    //   price: 1499,
+    //   rating: 4.5,
+    //   reviews: 120,
+    //   category: "Wearables",
+    //   featured: true
+    // }
+    // =========================================================
+
+    window.fetchProducts = async function () {
+      try {
+        const productsRef = collection(db, "products");
+
+        let snapshot;
+
+        try {
+          const productsQuery = query(
+            productsRef,
+            orderBy("createdAt", "desc")
+          );
+
+          snapshot = await getDocs(productsQuery);
+        } catch (orderError) {
+          // If createdAt does not exist, fetch without ordering.
+          console.warn(
+            "createdAt ordering unavailable. Loading products normally."
+          );
+
+          snapshot = await getDocs(productsRef);
+        }
+
+        const firestoreProducts = [];
+
+        snapshot.forEach((doc) => {
+          const data = doc.data();
+
+          firestoreProducts.push({
+            id: doc.id,
+            name: data.name || "Unnamed Product",
+            description: data.description || "",
+            image: data.image || "",
+            originalPrice: Number(data.originalPrice || 0),
+            price: Number(data.price || data.discountPrice || 0),
+            rating: Number(data.rating || 4.5),
+            reviews: Number(data.reviews || 0),
+            category: data.category || "Gadgets",
+            featured: Boolean(data.featured)
+          });
+        });
+
+        // If Firestore contains products, use them.
+        if (firestoreProducts.length > 0) {
+          window.products = firestoreProducts;
+        } else {
+          console.warn("No Firestore products found. Using demo products.");
+          window.products = window.demoProducts;
+        }
+
+        window.renderProducts(window.products);
+
+      } catch (error) {
+        console.error("Firestore product loading failed:", error);
+
+        // Store remains functional even if Firestore is unavailable.
+        window.products = window.demoProducts;
+        window.renderProducts(window.products);
+
+        window.showToast(
+          "Showing demo products. Check your Firestore setup.",
+          "info"
+        );
+      }
+    };
+
+    // Start product loading.
+    window.fetchProducts();
+  </script>
+
+  <style>
+    /* =========================================================
+       GLOBAL STYLES
+    ========================================================== */
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      font-family:
+        Inter,
+        ui-sans-serif,
+        system-ui,
+        -apple-system,
+        BlinkMacSystemFont,
+        "Segoe UI",
+        sans-serif;
+    }
+
+    ::selection {
+      background: #2563eb;
+      color: white;
+    }
+
+    /* =========================================================
+       CUSTOM SCROLLBAR
+    ========================================================== */
+
+    ::-webkit-scrollbar {
+      width: 8px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+      border-radius: 999px;
+    }
+
+    ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+
+    /* =========================================================
+       HERO BACKGROUND
+    ========================================================== */
+
+    .hero-pattern {
+      background:
+        radial-gradient(
+          circle at 15% 20%,
+          rgba(59, 130, 246, 0.28),
+          transparent 30%
+        ),
+        radial-gradient(
+          circle at 85% 80%,
+          rgba(14, 165, 233, 0.22),
+          transparent 30%
+        ),
+        linear-gradient(135deg, #020617, #0f172a 55%, #172554);
+    }
+
+    /* =========================================================
+       GLASS EFFECT
+    ========================================================== */
+
+    .glass {
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    /* =========================================================
+       PRODUCT IMAGE
+    ========================================================== */
+
+    .product-image {
+      transition: transform 0.35s ease;
+    }
+
+    .product-card:hover .product-image {
+      transform: scale(1.06);
+    }
+
+    /* =========================================================
+       CART DRAWER
+    ========================================================== */
+
+    #cartDrawer {
+      transition: transform 0.3s ease;
+    }
+
+    #cartOverlay {
+      transition: opacity 0.3s ease;
+    }
+
+    /* =========================================================
+       TOAST
+    ========================================================== */
+
+    #toast {
+      transition:
+        transform 0.3s ease,
+        opacity 0.3s ease;
+    }
+
+    /* =========================================================
+       MOBILE MENU
+    ========================================================== */
+
+    #mobileMenu {
+      transition:
+        max-height 0.3s ease,
+        opacity 0.3s ease;
+    }
+
+    /* =========================================================
+       SKELETON
+    ========================================================== */
+
+    .skeleton {
+      background:
+        linear-gradient(
+          90deg,
+          #f1f5f9 25%,
+          #e2e8f0 37%,
+          #f1f5f9 63%
+        );
+      background-size: 400% 100%;
+      animation: skeleton 1.4s ease infinite;
+    }
+
+    @keyframes skeleton {
+      0% {
+        background-position: 100% 50%;
+      }
+
+      100% {
+        background-position: 0 50%;
+      }
+    }
+
+    /* =========================================================
+       NO SCROLL WHEN MODAL/DRAWER IS OPEN
+    ========================================================== */
+
+    body.no-scroll {
+      overflow: hidden;
+    }
+  </style>
+</head>
+
+<body class="bg-slate-50 text-slate-900">
+
+  <!-- =========================================================
+       HEADER
+  ========================================================== -->
+
+  <header class="sticky top-0 z-50 border-b border-slate-200 bg-white/95 backdrop-blur">
+    <div class="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+
+      <div class="flex h-16 items-center justify-between gap-3">
+
+        <!-- LOGO -->
+        <a href="#" class="flex shrink-0 items-center gap-2">
+          <div
+            class="flex h-10 w-10 items-center justify-center rounded-xl bg-blue-600 text-white shadow-lg shadow-blue-600/20"
+          >
+            <i data-lucide="shopping-bag" class="h-5 w-5"></i>
+          </div>
+
+          <div class="hidden sm:block">
+            <div class="text-lg font-black tracking-tight">
+              Trendcart
+            </div>
+
+            <div class="-mt-1 text-[10px] font-semibold uppercase tracking-widest text-blue-600">
+              Official
+            </div>
+          </div>
+        </a>
+
+        <!-- DESKTOP SEARCH -->
+        <div class="hidden max-w-xl flex-1 md:block">
+          <div class="relative">
+            <i
+              data-lucide="search"
+              class="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+            ></i>
+
+            <input
+              id="searchInput"
+              type="search"
+              placeholder="Search gadgets, accessories..."
+              class="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm outline-none transition focus:border-blue-500 focus:bg-white focus:ring-4 focus:ring-blue-500/10"
+            />
+          </div>
+        </div>
+
+        <!-- HEADER ACTIONS -->
+        <div class="flex items-center gap-1 sm:gap-2">
+
+          <!-- WHATSAPP -->
+          <a
+            id="headerWhatsapp"
+            href="#"
+            target="_blank"
+            rel="noopener"
+            class="hidden items-center gap-2 rounded-xl px-3 py-2 text-sm font-bold text-emerald-600 transition hover:bg-emerald-50 sm:flex"
+          >
+            <i data-lucide="message-circle" class="h-5 w-5"></i>
+            <span>WhatsApp</span>
+          </a>
+
+          <!-- CART -->
+          <button
+            id="cartButton"
+            type="button"
+            class="relative rounded-xl p-2.5 transition hover:bg-slate-100"
+            aria-label="Open shopping cart"
+          >
+            <i data-lucide="shopping-cart" class="h-5 w-5"></i>
+
+            <span
+              id="cartCount"
+              class="absolute -right-0.5 -top-0.5 hidden min-w-5 rounded-full bg-blue-600 px-1.5 py-0.5 text-center text-[10px] font-black text-white"
+            >
+              0
+            </span>
+          </button>
+
+          <!-- MOBILE MENU -->
+          <button
+            id="mobileMenuButton"
+            type="button"
+            class="rounded-xl p-2.5 transition hover:bg-slate-100 md:hidden"
+            aria-label="Open menu"
+          >
+            <i data-lucide="menu" class="h-5 w-5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- MOBILE SEARCH -->
+      <div class="pb-3 md:hidden">
+        <div class="relative">
+          <i
+            data-lucide="search"
+            class="absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+          ></i>
+
+          <input
+            id="mobileSearchInput"
+            type="search"
+            placeholder="Search products..."
+            class="w-full rounded-xl border border-slate-200 bg-slate-50 py-3 pl-11 pr-4 text-sm outline-none focus:border-blue-500 focus:bg-white"
+          />
+        </div>
+      </div>
+
+      <!-- MOBILE MENU -->
+      <div
+        id="mobileMenu"
+        class="max-h-0 overflow-hidden opacity-0 md:hidden"
+      >
+        <div class="border-t border-slate-100 py-3">
+          <a
+            href="#products"
+            class="block rounded-lg px-3 py-2 text-sm font-semibold hover:bg-slate-50"
+          >
+            Products
+          </a>
+
+          <a
+            href="#deals"
+            class="block rounded-lg px-3 py-2 text-sm font-semibold hover:bg-slate-50"
+          >
+            Deals
+          </a>
+
+          <a
+            id="mobileWhatsapp"
+            href="#"
+            target="_blank"
+            rel="noopener"
+            class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold text-emerald-600 hover:bg-emerald-50"
+          >
+            <i data-lucide="message-circle" class="h-4 w-4"></i>
+            WhatsApp Support
+          </a>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <!-- =========================================================
+       HERO
+  ========================================================== -->
+
+  <main>
+
+    <section class="hero-pattern relative overflow-hidden text-white">
+
+      <div class="mx-auto max-w-7xl px-4 py-16 sm:px-6 sm:py-20 lg:px-8 lg:py-24">
+
+        <div class="grid items-center gap-12 lg:grid-cols-2">
+
+          <!-- HERO TEXT -->
+          <div>
+
+            <div
+              class="mb-5 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/10 px-4 py-2 text-xs font-bold uppercase tracking-wider text-blue-100 backdrop-blur"
+            >
+              <span class="h-2 w-2 rounded-full bg-emerald-400"></span>
+              Smart Gadgets • Better Prices
+            </div>
+
+            <h1
+              class="max-w-3xl text-4xl font-black leading-tight tracking-tight sm:text-5xl lg:text-6xl"
+            >
+              Trending gadgets.
+              <span class="text-blue-400">
+                Smart prices.
+              </span>
+            </h1>
+
+            <p class="mt-5 max-w-xl text-base leading-7 text-slate-300 sm:text-lg">
+              Discover useful tech, smart accessories and everyday gadgets
+              without breaking your budget.
+            </p>
+
+            <div class="mt-8 flex flex-col gap-3 sm:flex-row">
+
+              <a
+                href="#products"
+                class="inline-flex items-center justify-center gap-2 rounded-xl bg-white px-6 py-3.5 text-sm font-black text-slate-900 shadow-xl transition hover:-translate-y-0.5 hover:bg-slate-100"
+              >
+                Shop Trending
+                <i data-lucide="arrow-right" class="h-4 w-4"></i>
+              </a>
+
+              <a
+                id="heroWhatsapp"
+                href="#"
+                target="_blank"
+                rel="noopener"
+                class="inline-flex items-center justify-center gap-2 rounded-xl border border-white/15 bg-white/10 px-6 py-3.5 text-sm font-black text-white backdrop-blur transition hover:bg-white/15"
+              >
+                <i data-lucide="message-circle" class="h-4 w-4"></i>
+                Chat on WhatsApp
+              </a>
+
+            </div>
+
+            <div class="mt-8 flex flex-wrap gap-5 text-xs text-slate-300">
+              <div class="flex items-center gap-2">
+                <i data-lucide="badge-check" class="h-4 w-4 text-blue-400"></i>
+                Budget Friendly
+              </div>
+
+              <div class="flex items-center gap-2">
+                <i data-lucide="zap" class="h-4 w-4 text-blue-400"></i>
+                Trending Products
+              </div>
+
+              <div class="flex items-center gap-2">
+                <i data-lucide="message-circle" class="h-4 w-4 text-emerald-400"></i>
+                WhatsApp Orders
+              </div>
+            </div>
+
+          </div>
+
+          <!-- HERO VISUAL -->
+          <div class="relative hidden lg:block">
+
+            <div
+              class="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-blue-500/20 blur-3xl"
+            ></div>
+
+            <div
+              class="absolute -bottom-10 -left-10 h-40 w-40 rounded-full bg-cyan-500/20 blur-3xl"
+            ></div>
+
+            <div class="relative grid grid-cols-2 gap-4">
+
+              <div
+                class="glass flex min-h-52 flex-col justify-between rounded-3xl p-6 shadow-2xl"
+              >
+                <div class="flex items-center justify-between">
+                  <div class="rounded-2xl bg-white/10 p-3">
+                    <i data-lucide="headphones" class="h-6 w-6"></i>
+                  </div>
+
+                  <span class="rounded-full bg-emerald-400/15 px-3 py-1 text-xs font-bold text-emerald-300">
+                    HOT
+                  </span>
+                </div>
+
+                <div>
+                  <p class="text-sm font-bold text-slate-300">
+                    Audio
+                  </p>
+                  <p class="mt-1 text-xl font-black">
+                    Wireless Tech
+                  </p>
+                </div>
+              </div>
+
+              <div
+                class="glass mt-10 flex min-h-52 flex-col justify-between rounded-3xl p-6 shadow-2xl"
+              >
+                <div class="flex items-center justify-between">
+                  <div class="rounded-2xl bg-white/10 p-3">
+                    <i data-lucide="watch" class="h-6 w-6"></i>
+                  </div>
+
+                  <span class="rounded-full bg-blue-400/15 px-3 py-1 text-xs font-bold text-blue-300">
+                    TRENDING
+                  </span>
+                </div>
+
+                <div>
+                  <p class="text-sm font-bold text-slate-300">
+                    Wearables
+                  </p>
+                  <p class="mt-1 text-xl font-black">
+                    Smart Lifestyle
+                  </p>
+                </div>
+              </div>
+
+              <div
+                class="glass flex min-h-52 flex-col justify-between rounded-3xl p-6 shadow-2xl"
+              >
+                <div class="flex items-center justify-between">
+                  <div class="rounded-2xl bg-white/10 p-3">
+                    <i data-lucide="usb" class="h-6 w-6"></i>
+                  </div>
+
+                  <span class="rounded-full bg-orange-400/15 px-3 py-1 text-xs font-bold text-orange-300">
+                    DEAL
+                  </span>
+                </div>
+
+                <div>
+                  <p class="text-sm font-bold text-slate-300">
+                    Accessories
+                  </p>
+                  <p class="mt-1 text-xl font-black">
+                    Everyday Essentials
+                  </p>
+                </div>
+              </div>
+
+              <div
+                class="glass mt-10 flex min-h-52 flex-col justify-between rounded-3xl p-6 shadow-2xl"
+              >
+                <div class="flex items-center justify-between">
+                  <div class="rounded-2xl bg-white/10 p-3">
+                    <i data-lucide="gamepad-2" class="h-6 w-6"></i>
+                  </div>
+
+                  <span class="rounded-full bg-purple-400/15 px-3 py-1 text-xs font-bold text-purple-300">
+                    NEW
+                  </span>
+                </div>
+
+                <div>
+                  <p class="text-sm font-bold text-slate-300">
+                    Gaming
+                  </p>
+                  <p class="mt-1 text-xl font-black">
+                    Play Smarter
+                  </p>
+                </div>
+              </div>
+
+            </div>
+
+          </div>
+
+        </div>
+      </div>
+    </section>
+
+    <!-- =======================================================
+         TRUST BAR
+    ======================================================== -->
+
+    <section class="border-b border-slate-200 bg-white">
+      <div class="mx-auto grid max-w-7xl grid-cols-2 gap-4 px-4 py-5 sm:grid-cols-4 sm:px-6 lg:px-8">
+
+        <div class="flex items-center gap-3">
+          <div class="rounded-xl bg-blue-50 p-2.5 text-blue-600">
+            <i data-lucide="badge-percent" class="h-5 w-5"></i>
+          </div>
+
+          <div>
+            <p class="text-xs font-black">Great Deals</p>
+            <p class="text-[11px] text-slate-500">Budget pricing</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="rounded-xl bg-emerald-50 p-2.5 text-emerald-600">
+            <i data-lucide="message-circle" class="h-5 w-5"></i>
+          </div>
+
+          <div>
+            <p class="text-xs font-black">WhatsApp Orders</p>
+            <p class="text-[11px] text-slate-500">Easy ordering</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="rounded-xl bg-purple-50 p-2.5 text-purple-600">
+            <i data-lucide="sparkles" class="h-5 w-5"></i>
+          </div>
+
+          <div>
+            <p class="text-xs font-black">Trending Tech</p>
+            <p class="text-[11px] text-slate-500">Latest picks</p>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3">
+          <div class="rounded-xl bg-orange-50 p-2.5 text-orange-600">
+            <i data-lucide="headphones" class="h-5 w-5"></i>
+          </div>
+
+          <div>
+            <p class="text-xs font-black">Customer Support</p>
+            <p class="text-[11px] text-slate-500">Quick assistance</p>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- =======================================================
+         PRODUCTS
+    ======================================================== -->
+
+    <section id="products" class="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+
+      <div class="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+
+        <div>
+          <p class="text-xs font-black uppercase tracking-widest text-blue-600">
+            Shop now
+          </p>
+
+          <h2 class="mt-1 text-2xl font-black tracking-tight sm:text-3xl">
+            Trending Products
+          </h2>
+
+          <p class="mt-2 text-sm text-slate-500">
+            Smart picks at prices you'll love.
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <select
+            id="categoryFilter"
+            class="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold outline-none focus:border-blue-500"
+          >
+            <option value="all">All Categories</option>
+          </select>
+        </div>
+
+      </div>
+
+      <!-- PRODUCT GRID -->
+      <div
+        id="productGrid"
+        class="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4"
+      >
+        <!-- JavaScript renders products here -->
+      </div>
+
+      <!-- EMPTY STATE -->
+      <div
+        id="emptyProducts"
+        class="hidden py-20 text-center"
+      >
+        <div class="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100">
+          <i data-lucide="search-x" class="h-7 w-7 text-slate-400"></i>
+        </div>
+
+        <h3 class="mt-5 text-lg font-black">
+          No products found
+        </h3>
+
+        <p class="mt-2 text-sm text-slate-500">
+          Try another search or category.
+        </p>
+      </div>
+
+    </section>
+
+    <!-- =======================================================
+         DEAL BANNER
+    ======================================================== -->
+
+    <section id="deals" class="mx-auto max-w-7xl px-4 pb-12 sm:px-6 lg:px-8">
+
+      <div
+        class="overflow-hidden rounded-3xl bg-gradient-to-r from-blue-600 to-indigo-700 p-6 text-white shadow-xl sm:p-8"
+      >
+
+        <div class="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+
+          <div>
+            <div class="mb-2 flex items-center gap-2 text-xs font-black uppercase tracking-widest text-blue-100">
+              <i data-lucide="zap" class="h-4 w-4"></i>
+              Today's smart deals
+            </div>
+
+            <h2 class="text-2xl font-black sm:text-3xl">
+              Upgrade your everyday tech.
+            </h2>
+
+            <p class="mt-2 max-w-xl text-sm text-blue-100">
+              Browse our latest collection of budget-friendly gadgets and
+              order directly through WhatsApp.
+            </p>
+          </div>
+
+          <a
+            href="#products"
+            class="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-white px-6 py-3 font-black text-blue-700 transition hover:bg-blue-50"
+          >
+            Explore Deals
+            <i data-lucide="arrow-right" class="h-4 w-4"></i>
+          </a>
+
+        </div>
+
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- =========================================================
+       FOOTER
+  ========================================================== -->
+
+  <footer class="border-t border-slate-200 bg-white">
+
+    <div class="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8">
+
+      <div class="grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
+
+        <div>
+          <div class="flex items-center gap-2">
+            <div class="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white">
+              <i data-lucide="shopping-bag" class="h-4 w-4"></i>
+            </div>
+
+            <span class="font-black">
+              Trendcart Official
+            </span>
+          </div>
+
+          <p class="mt-4 max-w-xs text-sm leading-6 text-slate-500">
+            Budget-friendly gadgets and smart accessories for everyday life.
+          </p>
+        </div>
+
+        <div>
+          <h3 class="text-sm font-black">
+            Shop
+          </h3>
+
+          <div class="mt-4 space-y-2 text-sm text-slate-500">
+            <a href="#products" class="block hover:text-blue-600">
+              All Products
+            </a>
+
+            <a href="#deals" class="block hover:text-blue-600">
+              Deals
+            </a>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="text-sm font-black">
+            Support
+          </h3>
+
+          <div class="mt-4 space-y-2 text-sm text-slate-500">
+            <a
+              id="footerWhatsapp"
+              href="#"
+              target="_blank"
+              rel="noopener"
+              class="block hover:text-emerald-600"
+            >
+              WhatsApp Support
+            </a>
+
+            <span class="block">
+              Fast response via WhatsApp
+            </span>
+          </div>
+        </div>
+
+        <div>
+          <h3 class="text-sm font-black">
+            Trendcart Official
+          </h3>
+
+          <p class="mt-4 text-sm leading-6 text-slate-500">
+            Discover useful technology without paying premium prices.
+          </p>
+
+          <a
+            id="footerWhatsappButton"
+            href="#"
+            target="_blank"
+            rel="noopener"
+            class="mt-4 inline-flex items-center gap-2 rounded-xl bg-emerald-500 px-4 py-2.5 text-sm font-black text-white transition hover:bg-emerald-600"
+          >
+            <i data-lucide="message-circle" class="h-4 w-4"></i>
+            Chat on WhatsApp
+          </a>
+        </div>
+
+      </div>
+
+      <div class="mt-10 border-t border-slate-100 pt-6 text-center text-xs text-slate-400">
+        © <span id="year"></span> Trendcart Official. All rights reserved.
+      </div>
+
+    </div>
+  </footer>
+
+  <!-- =========================================================
+       CART OVERLAY
+  ========================================================== -->
+
+  <div
+    id="cartOverlay"
+    class="fixed inset-0 z-[60] hidden bg-slate-950/50 opacity-0 backdrop-blur-sm"
+  ></div>
+
+  <!-- =========================================================
+       CART DRAWER
+  ========================================================== -->
+
+  <aside
+    id="cartDrawer"
+    class="fixed right-0 top-0 z-[70] flex h-full w-full max-w-md translate-x-full flex-col bg-white shadow-2xl"
+  >
+
+    <!-- CART HEADER -->
+    <div class="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+
+      <div>
+        <h2 class="text-lg font-black">
+          Your Cart
+        </h2>
+
+        <p
+          id="cartSubtitle"
+          class="text-xs text-slate-500"
+        >
+          0 items
+        </p>
+      </div>
+
+      <button
+        id="closeCartButton"
+        type="button"
+        class="rounded-xl p-2 transition hover:bg-slate-100"
+        aria-label="Close cart"
+      >
+        <i data-lucide="x" class="h-5 w-5"></i>
+      </button>
+
+    </div>
+
+    <!-- CART ITEMS -->
+    <div
+      id="cartItems"
+      class="flex-1 overflow-y-auto p-4"
+    >
+      <!-- Cart items render here -->
+    </div>
+
+    <!-- CART FOOTER -->
+    <div class="border-t border-slate-200 bg-white p-5">
+
+      <div class="mb-4 flex items-center justify-between">
+        <span class="text-sm font-semibold text-slate-500">
+          Total
+        </span>
+
+        <span
+          id="cartTotal"
+          class="text-xl font-black"
+        >
+          ₹0
+        </span>
+      </div>
+
+      <button
+        id="checkoutButton"
+        type="button"
+        class="flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-white transition hover:bg-emerald-600 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <i data-lucide="message-circle" class="h-5 w-5"></i>
+        Checkout via WhatsApp
+      </button>
+
+      <button
+        id="clearCartButton"
+        type="button"
+        class="mt-2 w-full rounded-xl px-5 py-2.5 text-xs font-bold text-slate-500 transition hover:bg-slate-50 hover:text-red-500"
+      >
+        Clear Cart
+      </button>
+
+    </div>
+
+  </aside>
+
+  <!-- =========================================================
+       PRODUCT DETAIL MODAL
+  ========================================================== -->
+
+  <div
+    id="productModal"
+    class="fixed inset-0 z-[80] hidden items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm"
+  >
+
+    <div
+      class="max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-white shadow-2xl"
+    >
+
+      <div class="relative">
+
+        <button
+          id="closeProductModal"
+          type="button"
+          class="absolute right-4 top-4 z-10 rounded-full bg-white/90 p-2 shadow-lg backdrop-blur transition hover:bg-white"
+        >
+          <i data-lucide="x" class="h-5 w-5"></i>
+        </button>
+
+        <div
+          id="productModalContent"
+          class="grid md:grid-cols-2"
+        >
+          <!-- Product details inserted here -->
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+  <!-- =========================================================
+       TOAST
+  ========================================================== -->
+
+  <div
+    id="toast"
+    class="pointer-events-none fixed bottom-5 left-1/2 z-[100] -translate-x-1/2 translate-y-5 rounded-xl bg-slate-900 px-5 py-3 text-sm font-bold text-white opacity-0 shadow-2xl"
+  >
+    Added to cart
+  </div>
+
+  <!-- =========================================================
+       APPLICATION JAVASCRIPT
+  ========================================================== -->
+
+  <script>
+    /* =========================================================
+       TRENDcart OFFICIAL STORE CONFIGURATION
+    ========================================================== */
+
+    const STORE_NAME = "Trendcart Official";
+
+    /*
+      IMPORTANT:
+      Replace this with your real WhatsApp number.
+
+      Example:
+      const WHATSAPP_NUMBER = "919876543210";
+
+      Do NOT include:
+      +
+      spaces
+      brackets
+      hyphens
+    */
+
+    const WHATSAPP_NUMBER = "919999999999";
+
+    /* =========================================================
+       DEMO PRODUCT DATA
+       Used when Firestore has no products.
+    ========================================================== */
+
+    window.demoProducts = [
+      {
+        id: "demo-1",
+        name: "TWS Wireless Earbuds",
+        description:
+          "Compact wireless earbuds with charging case, touch controls and clear sound.",
+        image:
+          "https://images.unsplash.com/photo-1606220945770-b5b6c2c55bf1?auto=format&fit=crop&w=900&q=85",
+        originalPrice: 2999,
+        price: 1299,
+        rating: 4.7,
+        reviews: 184,
+        category: "Audio",
+        featured: true
+      },
+
+      {
+        id: "demo-2",
+        name: "Smart Watch Series X",
+        description:
+          "Modern smart watch with activity tracking, notifications and stylish display.",
+        image:
+          "https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=900&q=85",
+        originalPrice: 4999,
+        price: 1999,
+        rating: 4.6,
+        reviews: 127,
+        category: "Wearables",
+        featured: true
+      },
+
+      {
+        id: "demo-3",
+        name: "65W Fast Charger",
+        description:
+          "High-speed USB-C charging solution for compatible phones, tablets and devices.",
+        image:
+          "https://images.unsplash.com/photo-1583863788434-e58a36330cf0?auto=format&fit=crop&w=900&q=85",
+        originalPrice: 2499,
+        price: 999,
+        rating: 4.5,
+        reviews: 96,
+        category: "Accessories",
+        featured: false
+      },
+
+      {
+        id: "demo-4",
+        name: "RGB Gaming Mouse",
+        description:
+          "Comfortable gaming mouse with RGB lighting and precision tracking.",
+        image:
+          "https://images.unsplash.com/photo-1527814050087-3793815479db?auto=format&fit=crop&w=900&q=85",
+        originalPrice: 1999,
+        price: 799,
+        rating: 4.4,
+        reviews: 83,
+        category: "Gaming",
+        featured: true
+      },
+
+      {
+        id: "demo-5",
+        name: "Portable Bluetooth Speaker",
+        description:
+          "Compact wireless speaker with powerful audio and portable design.",
+        image:
+          "https://images.unsplash.com/photo-1608043152269-423dbba4e7e1?auto=format&fit=crop&w=900&q=85",
+        originalPrice: 2999,
+        price: 1399,
+        rating: 4.6,
+        reviews: 145,
+        category: "Audio",
+        featured: true
+      },
+
+      {
+        id: "demo-6",
+        name: "Magnetic Phone Stand",
+        description:
+          "Minimal desktop phone stand designed for convenient viewing and charging.",
+        image:
+          "https://images.unsplash.com/photo-1586953208448-b95a79798f07?auto=format&fit=crop&w=900&q=85",
+        originalPrice: 1299,
+        price: 499,
+        rating: 4.3,
+        reviews: 71,
+        category: "Accessories",
+        featured: false
+      },
+
+      {
+        id: "demo-7",
+        name: "Mini LED Projector",
+        description:
+          "Portable mini projector for movies, presentations and entertainment.",
+        image:
+          "https://images.unsplash.com/photo-1535016120720-40c646be5580?auto=format&fit=crop&w=900&q=85",
+        originalPrice: 7999,
+        price: 3499,
+        rating: 4.5,
+        reviews: 62,
+        category: "Gadgets",
+        featured: true
+      },
+
+      {
+        id: "demo-8",
+        name: "USB-C Multiport Hub",
+        description:
+          "Useful multiport adapter for connecting multiple peripherals to modern devices.",
+        image:
+          "https://images.unsplash.com/photo-1625842268584-8f3296236761?auto=format&fit=crop&w=900&q=85",
+        originalPrice: 2499,
+        price: 1099,
+        rating: 4.4,
+        reviews: 89,
+        category: "Accessories",
+        featured: false
+      }
+    ];
+
+    /* =========================================================
+       APPLICATION STATE
+    ========================================================== */
+
+    let products = window.demoProducts || [];
+
+    let cart = JSON.parse(
+      localStorage.getItem("trendcart_cart") || "[]"
+    );
+
+    let currentSearch = "";
+    let currentCategory = "all";
+
+    /* =========================================================
+       DOM ELEMENTS
+    ========================================================== */
+
+    const productGrid =
+      document.getElementById("productGrid");
+
+    const emptyProducts =
+      document.getElementById("emptyProducts");
+
+    const categoryFilter =
+      document.getElementById("categoryFilter");
+
+    const searchInput =
+      document.getElementById("searchInput");
+
+    const mobileSearchInput =
+      document.getElementById("mobileSearchInput");
+
+    const cartButton =
+      document.getElementById("cartButton");
+
+    const cartDrawer =
+      document.getElementById("cartDrawer");
+
+    const cartOverlay =
+      document.getElementById("cartOverlay");
+
+    const closeCartButton =
+      document.getElementById("closeCartButton");
+
+    const cartItems =
+      document.getElementById("cartItems");
+
+    const cartCount =
+      document.getElementById("cartCount");
+
+    const cartTotal =
+      document.getElementById("cartTotal");
+
+    const cartSubtitle =
+      document.getElementById("cartSubtitle");
+
+    const checkoutButton =
+      document.getElementById("checkoutButton");
+
+    const clearCartButton =
+      document.getElementById("clearCartButton");
+
+    const productModal =
+      document.getElementById("productModal");
+
+    const productModalContent =
+      document.getElementById("productModalContent");
+
+    const closeProductModal =
+      document.getElementById("closeProductModal");
+
+    const toast =
+      document.getElementById("toast");
+
+    /* =========================================================
+       WHATSAPP URL
+    ========================================================== */
+
+    function whatsappUrl(message = "") {
+      return (
+        "https://wa.me/" +
+        WHATSAPP_NUMBER +
+        "?text=" +
+        encodeURIComponent(message)
+      );
+    }
+
+    /* =========================================================
+       SET WHATSAPP LINKS
+    ========================================================== */
+
+    function setupWhatsappLinks() {
+      const message =
+        `Hello ${STORE_NAME}! I would like to know more about your products.`;
+
+      const url = whatsappUrl(message);
+
+      [
+        "headerWhatsapp",
+        "mobileWhatsapp",
+        "heroWhatsapp",
+        "footerWhatsapp",
+        "footerWhatsappButton"
+      ].forEach((id) => {
+        const element = document.getElementById(id);
+
+        if (element) {
+          element.href = url;
+        }
+      });
+    }
+
+    /* =========================================================
+       FORMAT CURRENCY
+    ========================================================== */
+
+    function formatPrice(value) {
+      return new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: "INR",
+        maximumFractionDigits: 0
+      }).format(Number(value) || 0);
+    }
+
+    /* =========================================================
+       DISCOUNT CALCULATOR
+    ========================================================== */
+
+    function getDiscount(originalPrice, price) {
+      if (!originalPrice || originalPrice <= price) {
+        return 0;
+      }
+
+      return Math.round(
+        ((originalPrice - price) / originalPrice) * 100
+      );
+    }
+
+    /* =========================================================
+       ESCAPE HTML
+       Prevents accidental HTML injection from Firestore data.
+    ========================================================== */
+
+    function escapeHTML(value) {
+      return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#039;");
+    }
+
+    /* =========================================================
+       STAR RATING HTML
+    ========================================================== */
+
+    function ratingHTML(rating) {
+      const rounded =
+        Math.max(0, Math.min(5, Math.round(Number(rating) || 0)));
+
+      let stars = "";
+
+      for (let i = 1; i <= 5; i++) {
+        stars += `
+          <i
+            data-lucide="star"
+            class="h-3 w-3 ${
+              i <= rounded
+                ? "fill-amber-400 text-amber-400"
+                : "text-slate-300"
+            }"
+          ></i>
+        `;
+      }
+
+      return stars;
+    }
+
+    /* =========================================================
+       RENDER PRODUCTS
+    ========================================================== */
+
+    window.renderProducts = function (productList) {
+      if (!productGrid) return;
+
+      productGrid.innerHTML = "";
+
+      if (!productList || productList.length === 0) {
+        emptyProducts.classList.remove("hidden");
+        return;
+      }
+
+      emptyProducts.classList.add("hidden");
+
+      productList.forEach((product) => {
+        const discount = getDiscount(
+          product.originalPrice,
+          product.price
+        );
+
+        const card = document.createElement("article");
+
+        card.className =
+          "product-card group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl";
+
+        card.innerHTML = `
+          <div
+            class="relative aspect-square cursor-pointer overflow-hidden bg-slate-100"
+            data-product-details="${escapeHTML(product.id)}"
+          >
+
+            <img
+              src="${escapeHTML(product.image)}"
+              alt="${escapeHTML(product.name)}"
+              class="product-image h-full w-full object-cover"
+              loading="lazy"
+              onerror="this.src='https://placehold.co/800x800/f1f5f9/64748b?text=Product'"
+            />
+
+            ${
+              discount > 0
+                ? `
+                  <div class="absolute left-2 top-2 rounded-lg bg-red-500 px-2 py-1 text-[10px] font-black text-white shadow">
+                    -${discount}%
+                  </div>
+                `
+                : ""
+            }
+
+            ${
+              product.featured
+                ? `
+                  <div class="absolute right-2 top-2 rounded-lg bg-slate-950/80 px-2 py-1 text-[10px] font-black text-white backdrop-blur">
+                    TRENDING
+                  </div>
+                `
+                : ""
+            }
+
+            <button
+              type="button"
+              data-product-details="${escapeHTML(product.id)}"
+              class="absolute bottom-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-slate-700 opacity-0 shadow-lg backdrop-blur transition group-hover:opacity-100"
+              aria-label="View product"
+            >
+              <i data-lucide="eye" class="h-4 w-4"></i>
+            </button>
+          </div>
+
+          <div class="p-3 sm:p-4">
+
+            <div class="mb-1 text-[10px] font-black uppercase tracking-wider text-blue-600">
+              ${escapeHTML(product.category)}
+            </div>
+
+            <h3
+              class="cursor-pointer truncate text-sm font-black text-slate-900 sm:text-base"
+              data-product-details="${escapeHTML(product.id)}"
+              title="${escapeHTML(product.name)}"
+            >
+              ${escapeHTML(product.name)}
+            </h3>
+
+            <div class="mt-2 flex items-center gap-1">
+              <div class="flex items-center">
+                ${ratingHTML(product.rating)}
+              </div>
+
+              <span class="text-[10px] font-bold text-slate-500">
+                ${Number(product.rating || 0).toFixed(1)}
+                (${Number(product.reviews || 0)})
+              </span>
+            </div>
+
+            <div class="mt-3 flex items-end gap-2">
+              <span class="text-base font-black text-slate-900 sm:text-lg">
+                ${formatPrice(product.price)}
+              </span>
+
+              ${
+                product.originalPrice > product.price
+                  ? `
+                    <span class="text-xs font-semibold text-slate-400 line-through">
+                      ${formatPrice(product.originalPrice)}
+                    </span>
+                  `
+                  : ""
+              }
+            </div>
+
+            <div class="mt-3 grid grid-cols-2 gap-2">
+
+              <button
+                type="button"
+                data-add-cart="${escapeHTML(product.id)}"
+                class="flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-2 py-2.5 text-[11px] font-black text-white transition hover:bg-blue-600 sm:text-xs"
+              >
+                <i data-lucide="shopping-cart" class="h-3.5 w-3.5"></i>
+                Add
+              </button>
+
+              <button
+                type="button"
+                data-buy-whatsapp="${escapeHTML(product.id)}"
+                class="flex items-center justify-center gap-1.5 rounded-xl bg-emerald-500 px-2 py-2.5 text-[11px] font-black text-white transition hover:bg-emerald-600 sm:text-xs"
+              >
+                <i data-lucide="message-circle" class="h-3.5 w-3.5"></i>
+                WhatsApp
+              </button>
+
+            </div>
+
+          </div>
+        `;
+
+        productGrid.appendChild(card);
+      });
+
+      lucide.createIcons();
+    };
+
+    /* =========================================================
+       FILTER PRODUCTS
+    ========================================================== */
+
+    function filterProducts() {
+      const search =
+        currentSearch.trim().toLowerCase();
+
+      const filtered = products.filter((product) => {
+        const matchesSearch =
+          !search ||
+          String(product.name)
+            .toLowerCase()
+            .includes(search) ||
+          String(product.category)
+            .toLowerCase()
+            .includes(search) ||
+          String(product.description)
+            .toLowerCase()
+            .includes(search);
+
+        const matchesCategory =
+          currentCategory === "all" ||
+          String(product.category).toLowerCase() ===
+            currentCategory.toLowerCase();
+
+        return matchesSearch && matchesCategory;
+      });
+
+      window.renderProducts(filtered);
+    }
+
+    /* =========================================================
+       CATEGORY FILTER
+    ========================================================== */
+
+    function populateCategories() {
+      const categories = [
+        ...new Set(
+          products
+            .map((product) => product.category)
+            .filter(Boolean)
+        )
+      ].sort();
+
+      categoryFilter.innerHTML =
+        `<option value="all">All Categories</option>`;
+
+      categories.forEach((category) => {
+        const option =
+          document.createElement("option");
+
+        option.value = category;
+        option.textContent = category;
+
+        categoryFilter.appendChild(option);
+      });
+    }
+
+    /* =========================================================
+       ADD TO CART
+    ========================================================== */
+
+    function addToCart(productId) {
+      const product =
+        products.find((item) => item.id === productId);
+
+      if (!product) return;
+
+      const existing =
+        cart.find((item) => item.id === productId);
+
+      if (existing) {
+        existing.quantity += 1;
+      } else {
+        cart.push({
+          id: product.id,
+          name: product.name,
+          image: product.image,
+          price: product.price,
+          quantity: 1
+        });
+      }
+
+      saveCart();
+      updateCartUI();
+
+      showToast("Added to cart");
+    }
+
+    /* =========================================================
+       REMOVE FROM CART
+    ========================================================== */
+
+    function removeFromCart(productId) {
+      cart =
+        cart.filter((item) => item.id !== productId);
+
+      saveCart();
+      updateCartUI();
+    }
+
+    /* =========================================================
+       UPDATE QUANTITY
+    ========================================================== */
+
+    function changeQuantity(productId, change) {
+      const item =
+        cart.find((cartItem) => cartItem.id === productId);
+
+      if (!item) return;
+
+      item.quantity += change;
+
+      if (item.quantity <= 0) {
+        removeFromCart(productId);
+        return;
+      }
+
+      saveCart();
+      updateCartUI();
+    }
+
+    /* =========================================================
+       SAVE CART
+    ========================================================== */
+
+    function saveCart() {
+      localStorage.setItem(
+        "trendcart_cart",
+        JSON.stringify(cart)
+      );
+    }
+
+    /* =========================================================
+       CART COUNT
+    ========================================================== */
+
+    function getCartCount() {
+      return cart.reduce(
+        (total, item) => total + item.quantity,
+        0
+      );
+    }
+
+    /* =========================================================
+       CART TOTAL
+    ========================================================== */
+
+    function getCartTotal() {
+      return cart.reduce(
+        (total, item) =>
+          total +
+          Number(item.price || 0) *
+            Number(item.quantity || 0),
+        0
+      );
+    }
+
+    /* =========================================================
+       UPDATE CART UI
+    ========================================================== */
+
+    function updateCartUI() {
+      const count = getCartCount();
+      const total = getCartTotal();
+
+      cartCount.textContent = count;
+      cartCount.classList.toggle("hidden", count === 0);
+
+      cartSubtitle.textContent =
+        `${count} ${count === 1 ? "item" : "items"}`;
+
+      cartTotal.textContent =
+        formatPrice(total);
+
+      checkoutButton.disabled =
+        cart.length === 0;
+
+      renderCartItems();
+    }
+
+    /* =========================================================
+       RENDER CART ITEMS
+    ========================================================== */
+
+    function renderCartItems() {
+      if (cart.length === 0) {
+        cartItems.innerHTML = `
+          <div class="flex h-full min-h-72 flex-col items-center justify-center text-center">
+
+            <div class="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100">
+              <i data-lucide="shopping-cart" class="h-7 w-7 text-slate-400"></i>
+            </div>
+
+            <h3 class="mt-5 text-base font-black">
+              Your cart is empty
+            </h3>
+
+            <p class="mt-2 max-w-xs text-sm text-slate-500">
+              Add some trending gadgets and they'll appear here.
+            </p>
+
+            <button
+              type="button"
+              onclick="closeCart(); document.getElementById('products').scrollIntoView({behavior:'smooth'});"
+              class="mt-5 rounded-xl bg-slate-900 px-5 py-3 text-sm font-black text-white"
+            >
+              Start Shopping
+            </button>
+
+          </div>
+        `;
+
+        lucide.createIcons();
+        return;
+      }
+
+      cartItems.innerHTML = cart
+        .map(
+          (item) => `
+            <div class="mb-3 flex gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+
+              <img
+                src="${escapeHTML(item.image)}"
+                alt="${escapeHTML(item.name)}"
+                class="h-20 w-20 shrink-0 rounded-xl object-cover bg-slate-100"
+                onerror="this.src='https://placehold.co/200x200/f1f5f9/64748b?text=Product'"
+              />
+
+              <div class="min-w-0 flex-1">
+
+                <div class="flex items-start justify-between gap-2">
+                  <h4 class="line-clamp-2 text-sm font-black">
+                    ${escapeHTML(item.name)}
+                  </h4>
+
+                  <button
+                    type="button"
+                    data-remove-cart="${escapeHTML(item.id)}"
+                    class="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-red-50 hover:text-red-500"
+                  >
+                    <i data-lucide="trash-2" class="h-4 w-4"></i>
+                  </button>
+                </div>
+
+                <p class="mt-1 text-sm font-black text-blue-600">
+                  ${formatPrice(item.price)}
+                </p>
+
+                <div class="mt-2 flex items-center justify-between">
+
+                  <div class="flex items-center rounded-lg border border-slate-200">
+
+                    <button
+                      type="button"
+                      data-quantity="${escapeHTML(item.id)}"
+                      data-change="-1"
+                      class="px-2.5 py-1.5 text-sm font-black hover:bg-slate-50"
+                    >
+                      −
+                    </button>
+
+                    <span class="min-w-8 text-center text-xs font-black">
+                      ${item.quantity}
+                    </span>
+
+                    <button
+                      type="button"
+                      data-quantity="${escapeHTML(item.id)}"
+                      data-change="1"
+                      class="px-2.5 py-1.5 text-sm font-black hover:bg-slate-50"
+                    >
+                      +
+                    </button>
+
+                  </div>
+
+                  <span class="text-sm font-black">
+                    ${formatPrice(
+                      Number(item.price) *
+                        Number(item.quantity)
+                    )}
+                  </span>
+
+                </div>
+
+              </div>
+
+            </div>
+          `
+        )
+        .join("");
+
+      lucide.createIcons();
+    }
+
+    /* =========================================================
+       OPEN CART
+    ========================================================== */
+
+    function openCart() {
+      cartOverlay.classList.remove("hidden");
+
+      requestAnimationFrame(() => {
+        cartOverlay.classList.remove("opacity-0");
+        cartDrawer.classList.remove("translate-x-full");
+      });
+
+      document.body.classList.add("no-scroll");
+    }
+
+    /* =========================================================
+       CLOSE CART
+    ========================================================== */
+
+    function closeCart() {
+      cartOverlay.classList.add("opacity-0");
+      cartDrawer.classList.add("translate-x-full");
+
+      setTimeout(() => {
+        cartOverlay.classList.add("hidden");
+      }, 300);
+
+      document.body.classList.remove("no-scroll");
+    }
+
+    window.closeCart = closeCart;
+
+    /* =========================================================
+       PRODUCT DETAILS
+    ========================================================== */
+
+    function openProductDetails(productId) {
+      const product =
+        products.find((item) => item.id === productId);
+
+      if (!product) return;
+
+      const discount = getDiscount(
+        product.originalPrice,
+        product.price
+      );
+
+      productModalContent.innerHTML = `
+        <div class="aspect-square bg-slate-100 md:aspect-auto">
+          <img
+            src="${escapeHTML(product.image)}"
+            alt="${escapeHTML(product.name)}"
+            class="h-full w-full object-cover"
+            onerror="this.src='https://placehold.co/800x800/f1f5f9/64748b?text=Product'"
+          />
+        </div>
+
+        <div class="flex flex-col p-6 sm:p-8">
+
+          <div class="text-xs font-black uppercase tracking-widest text-blue-600">
+            ${escapeHTML(product.category)}
+          </div>
+
+          <h2 class="mt-2 text-2xl font-black tracking-tight sm:text-3xl">
+            ${escapeHTML(product.name)}
+          </h2>
+
+          <div class="mt-4 flex items-center gap-2">
+            <div class="flex items-center">
+              ${ratingHTML(product.rating)}
+            </div>
+
+            <span class="text-sm font-bold text-slate-500">
+              ${Number(product.rating || 0).toFixed(1)}
+              · ${Number(product.reviews || 0)} reviews
+            </span>
+          </div>
+
+          <p class="mt-6 text-sm leading-7 text-slate-500">
+            ${escapeHTML(product.description)}
+          </p>
+
+          <div class="mt-6 flex items-end gap-3">
+            <span class="text-3xl font-black">
+              ${formatPrice(product.price)}
+            </span>
+
+            ${
+              product.originalPrice > product.price
+                ? `
+                  <span class="pb-1 text-sm font-semibold text-slate-400 line-through">
+                    ${formatPrice(product.originalPrice)}
+                  </span>
+                `
+                : ""
+            }
+
+            ${
+              discount > 0
+                ? `
+                  <span class="mb-1 rounded-lg bg-red-50 px-2 py-1 text-xs font-black text-red-600">
+                    ${discount}% OFF
+                  </span>
+                `
+                : ""
+            }
+          </div>
+
+          <div class="mt-auto grid gap-3 pt-8 sm:grid-cols-2">
+
+            <button
+              type="button"
+              data-modal-add="${escapeHTML(product.id)}"
+              class="flex items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3.5 text-sm font-black text-white transition hover:bg-blue-600"
+            >
+              <i data-lucide="shopping-cart" class="h-5 w-5"></i>
+              Add to Cart
+            </button>
+
+            <button
+              type="button"
+              data-modal-buy="${escapeHTML(product.id)}"
+              class="flex items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3.5 text-sm font-black text-white transition hover:bg-emerald-600"
+            >
+              <i data-lucide="message-circle" class="h-5 w-5"></i>
+              Buy via WhatsApp
+            </button>
+
+          </div>
+
+        </div>
+      `;
+
+      productModal.classList.remove("hidden");
+      productModal.classList.add("flex");
+
+      document.body.classList.add("no-scroll");
+
+      lucide.createIcons();
+    }
+
+    /* =========================================================
+       CLOSE PRODUCT MODAL
+    ========================================================== */
+
+    function closeProductDetails() {
+      productModal.classList.add("hidden");
+      productModal.classList.remove("flex");
+
+      document.body.classList.remove("no-scroll");
+    }
+
+    /* =========================================================
+       BUY SINGLE PRODUCT VIA WHATSAPP
+    ========================================================== */
+
+    function buyViaWhatsApp(productId) {
+      const product =
+        products.find((item) => item.id === productId);
+
+      if (!product) return;
+
+      const message =
+        `Hello ${STORE_NAME}!\n\n` +
+        `I would like to order this product:\n\n` +
+        `Product: ${product.name}\n` +
+        `Price: ${formatPrice(product.price)}\n` +
+        `Product ID: ${product.id}\n\n` +
+        `Please confirm availability and delivery details.`;
+
+      window.open(
+        whatsappUrl(message),
+        "_blank"
+      );
+    }
+
+    /* =========================================================
+       CHECKOUT CART VIA WHATSAPP
+    ========================================================== */
+
+    function checkoutViaWhatsApp() {
+      if (cart.length === 0) {
+        showToast("Your cart is empty", "info");
+        return;
+      }
+
+      let message =
+        `Hello ${STORE_NAME}!\n\n` +
+        `I would like to place an order:\n\n`;
+
+      cart.forEach((item, index) => {
+        message +=
+          `${index + 1}. ${item.name}\n` +
+          `Qty: ${item.quantity}\n` +
+          `Price: ${formatPrice(item.price)} each\n` +
+          `Subtotal: ${formatPrice(
+            Number(item.price) *
+              Number(item.quantity)
+          )}\n\n`;
+      });
+
+      message +=
+        `Total: ${formatPrice(getCartTotal())}\n\n` +
+        `Please confirm availability and delivery details.`;
+
+      window.open(
+        whatsappUrl(message),
+        "_blank"
+      );
+    }
+
+    /* =========================================================
+       CLEAR CART
+    ========================================================== */
+
+    function clearCart() {
+      if (cart.length === 0) return;
+
+      cart = [];
+
+      saveCart();
+      updateCartUI();
+
+      showToast("Cart cleared", "info");
+    }
+
+    /* =========================================================
+       TOAST
+    ========================================================== */
+
+    let toastTimeout;
+
+    function showToast(message, type = "success") {
+      toast.textContent = message;
+
+      toast.classList.remove(
+        "translate-y-5",
+        "opacity-0"
+      );
+
+      clearTimeout(toastTimeout);
+
+      toastTimeout = setTimeout(() => {
+        toast.classList.add(
+          "translate-y-5",
+          "opacity-0"
+        );
+      }, 2200);
+    }
+
+    window.showToast = showToast;
+
+    /* =========================================================
+       EVENT DELEGATION
+    ========================================================== */
+
+    productGrid.addEventListener("click", (event) => {
+      const addButton =
+        event.target.closest("[data-add-cart]");
+
+      if (addButton) {
+        addToCart(addButton.dataset.addCart);
+        return;
+      }
+
+      const buyButton =
+        event.target.closest("[data-buy-whatsapp]");
+
+      if (buyButton) {
+        buyViaWhatsApp(
+          buyButton.dataset.buyWhatsapp
+        );
+        return;
+      }
+
+      const details =
+        event.target.closest("[data-product-details]");
+
+      if (details) {
+        openProductDetails(
+          details.dataset.productDetails
+        );
+      }
+    });
+
+    /* =========================================================
+       CART EVENT DELEGATION
+    ========================================================== */
+
+    cartItems.addEventListener("click", (event) => {
+      const remove =
+        event.target.closest("[data-remove-cart]");
+
+      if (remove) {
+        removeFromCart(
+          remove.dataset.removeCart
+        );
+        return;
+      }
+
+      const quantity =
+        event.target.closest("[data-quantity]");
+
+      if (quantity) {
+        changeQuantity(
+          quantity.dataset.quantity,
+          Number(quantity.dataset.change)
+        );
+      }
+    });
+
+    /* =========================================================
+       MODAL EVENTS
+    ========================================================== */
+
+    productModalContent.addEventListener(
+      "click",
+      (event) => {
+        const add =
+          event.target.closest("[data-modal-add]");
+
+        if (add) {
+          addToCart(add.dataset.modalAdd);
+          closeProductDetails();
+          return;
+        }
+
+        const buy =
+          event.target.closest("[data-modal-buy]");
+
+        if (buy) {
+          buyViaWhatsApp(add.dataset.modalBuy);
+        }
+      }
+    );
+
+    /* =========================================================
+       SEARCH
+    ========================================================== */
+
+    searchInput.addEventListener("input", (event) => {
+      currentSearch = event.target.value;
+
+      mobileSearchInput.value =
+        currentSearch;
+
+      filterProducts();
+    });
+
+    mobileSearchInput.addEventListener(
+      "input",
+      (event) => {
+        currentSearch = event.target.value;
+
+        searchInput.value =
+          currentSearch;
+
+        filterProducts();
+      }
+    );
+
+    /* =========================================================
+       CATEGORY
+    ========================================================== */
+
+    categoryFilter.addEventListener(
+      "change",
+      (event) => {
+        currentCategory =
+          event.target.value;
+
+        filterProducts();
+      }
+    );
+
+    /* =========================================================
+       CART BUTTONS
+    ========================================================== */
+
+    cartButton.addEventListener(
+      "click",
+      openCart
+    );
+
+    closeCartButton.addEventListener(
+      "click",
+      closeCart
+    );
+
+    cartOverlay.addEventListener(
+      "click",
+      closeCart
+    );
+
+    checkoutButton.addEventListener(
+      "click",
+      checkoutViaWhatsApp
+    );
+
+    clearCartButton.addEventListener(
+      "click",
+      clearCart
+    );
+
+    /* =========================================================
+       PRODUCT MODAL BUTTONS
+    ========================================================== */
+
+    closeProductModal.addEventListener(
+      "click",
+      closeProductDetails
+    );
+
+    productModal.addEventListener(
+      "click",
+      (event) => {
+        if (event.target === productModal) {
+          closeProductDetails();
+        }
+      }
+    );
+
+    /* =========================================================
+       ESCAPE KEY
+    ========================================================== */
+
+    document.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.key === "Escape") {
+          closeCart();
+          closeProductDetails();
+        }
+      }
+    );
+
+    /* =========================================================
+       MOBILE MENU
+    ========================================================== */
+
+    const mobileMenuButton =
+      document.getElementById("mobileMenuButton");
+
+    const mobileMenu =
+      document.getElementById("mobileMenu");
+
+    let mobileMenuOpen = false;
+
+    mobileMenuButton.addEventListener(
+      "click",
+      () => {
+        mobileMenuOpen =
+          !mobileMenuOpen;
+
+        if (mobileMenuOpen) {
+          mobileMenu.classList.remove(
+            "max-h-0",
+            "opacity-0"
+          );
+
+          mobileMenu.classList.add(
+            "max-h-60",
+            "opacity-100"
+          );
+        } else {
+          mobileMenu.classList.add(
+            "max-h-0",
+            "opacity-0"
+          );
+
+          mobileMenu.classList.remove(
+            "max-h-60",
+            "opacity-100"
+          );
+        }
+      }
+    );
+
+    /* =========================================================
+       YEAR
+    ========================================================== */
+
+    document.getElementById("year").textContent =
+      new Date().getFullYear();
+
+    /* =========================================================
+       INITIALIZE
+    ========================================================== */
+
+    setupWhatsappLinks();
+
+    populateCategories();
+
+    renderProducts(products);
+
+    updateCartUI();
+
+    lucide.createIcons();
+
+    /* =========================================================
+       FIRESTORE LOAD EVENT
+       
+       Firebase module is loaded separately above.
+       The module calls window.fetchProducts().
+    ========================================================== */
+
+    window.addEventListener(
+      "load",
+      () => {
+        setTimeout(() => {
+          if (
+            window.products &&
+            window.products.length
+          ) {
+            products = window.products;
+
+            populateCategories();
+            filterProducts();
+          }
+        }, 700);
+      }
+    );
+  </script>
+
+</body>
+  </html>
