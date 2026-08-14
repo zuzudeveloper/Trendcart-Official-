@@ -650,8 +650,13 @@ body{
       <button onclick="sendOTP()" class="w-full h-12 mt-4 rounded-xl bg-blue-600 text-white font-black">Send verification code</button>
     </div>
     <div id="otpStep" class="hidden mt-6">
-      <input id="otpInput" type="text" inputmode="numeric" maxlength="6" placeholder="6-digit code" class="w-full h-12 border rounded-xl px-4 outline-none focus:ring-2 focus:ring-blue-500/30">
+      <div class="text-sm text-slate-500 mb-3">Enter the 6-digit code sent to <span id="otpPhoneDisplay" class="font-black text-slate-700"></span>.</div>
+      <input id="otpInput" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" class="w-full h-12 border rounded-xl px-4 outline-none focus:ring-2 focus:ring-blue-500/30 tracking-[.35em] text-center font-black text-lg">
       <button onclick="verifyOTP()" class="w-full h-12 mt-4 rounded-xl bg-blue-600 text-white font-black">Verify and continue</button>
+      <div class="grid grid-cols-2 gap-3 mt-3">
+        <button type="button" onclick="changePhoneNumber()" class="h-11 rounded-xl border font-black text-sm">Change number</button>
+        <button type="button" onclick="resendOTP()" class="h-11 rounded-xl border font-black text-sm">Resend code</button>
+      </div>
     </div>
   </div>
 </section>
@@ -755,147 +760,162 @@ function resetRecaptcha() {
   } catch (e) {
     console.warn("reCAPTCHA cleanup:", e);
   }
-
   recaptcha = null;
-
   const container = $("recaptcha-container");
   if (container) container.innerHTML = "";
 }
 
 async function createRecaptcha() {
+  // Firebase Phone Auth requires a fresh verifier after a failed/expired attempt.
   resetRecaptcha();
-
-  recaptcha = new RecaptchaVerifier(
-    auth,
-    "recaptcha-container",
-    {
-      size: "normal",
-      callback: () => {
-        console.log("reCAPTCHA verified");
-      },
-      "expired-callback": () => {
-        console.log("reCAPTCHA expired");
-        toast("Verification expired. Please verify again.");
-        resetRecaptcha();
-      }
+  recaptcha = new RecaptchaVerifier(auth, "recaptcha-container", {
+    size: "normal",
+    callback: () => console.log("reCAPTCHA verified"),
+    "expired-callback": () => {
+      toast("reCAPTCHA expired. Please verify again.");
+      resetRecaptcha();
+    },
+    "error-callback": () => {
+      toast("reCAPTCHA could not be loaded. Check your domain and try again.");
+      resetRecaptcha();
     }
-  );
-
+  });
   await recaptcha.render();
   return recaptcha;
 }
 
+function normalizePhone(value) {
+  const phone = String(value || "").trim().replace(/[\s()-]/g, "");
+  if (!phone.startsWith("+")) return null;
+  if (!/^\+[1-9]\d{7,14}$/.test(phone)) return null;
+  return phone;
+}
+
+function setAuthButtonState(button, disabled, text) {
+  if (!button) return;
+  button.disabled = disabled;
+  button.textContent = text;
+}
+
+function showOtpStep(phone) {
+  $("phoneStep").classList.add("hidden");
+  $("otpStep").classList.remove("hidden");
+  $("otpPhoneDisplay").textContent = phone;
+  $("otpInput").value = "";
+  setTimeout(() => $("otpInput")?.focus(), 50);
+}
+
+function showPhoneStep() {
+  $("otpStep").classList.add("hidden");
+  $("phoneStep").classList.remove("hidden");
+  $("otpInput").value = "";
+  resetRecaptcha();
+}
+
+function firebaseAuthMessage(error) {
+  const code = error?.code || "";
+  const messages = {
+    "auth/invalid-phone-number": "Invalid phone number. Use +91XXXXXXXXXX format.",
+    "auth/missing-phone-number": "Enter your phone number first.",
+    "auth/too-many-requests": "Too many attempts. Please wait and try again.",
+    "auth/quota-exceeded": "SMS quota exceeded. Please try again later.",
+    "auth/captcha-check-failed": "reCAPTCHA verification failed. Please try again.",
+    "auth/operation-not-allowed": "Phone sign-in is not enabled in Firebase Console.",
+    "auth/invalid-verification-code": "Invalid verification code.",
+    "auth/code-expired": "That code expired. Request a new code.",
+    "auth/network-request-failed": "Network error. Check your connection and try again.",
+    "auth/billing-not-enabled": "Firebase billing/SMS setup is not enabled for this project."
+  };
+  return messages[code] || error?.message || "Authentication failed. Please try again.";
+}
+
 window.sendOTP = async () => {
-  const phone = $("phoneNumber").value.trim();
-
+  const phone = normalizePhone($("phoneNumber")?.value);
   if (!phone) {
-    toast("Enter a valid phone number");
+    toast("Use a valid number with country code, e.g. +91XXXXXXXXXX");
     return;
   }
 
-  if (!phone.startsWith("+")) {
-    toast("Use country code, e.g. +91XXXXXXXXXX");
-    return;
-  }
-
-  const button = document.querySelector(
-    '#phoneStep button[onclick="sendOTP()"]'
-  );
-
-  if (button) {
-    button.disabled = true;
-    button.textContent = "Sending...";
-  }
+  const button = document.querySelector('#phoneStep button[onclick="sendOTP()"]');
+  setAuthButtonState(button, true, "Sending...");
 
   try {
     const verifier = await createRecaptcha();
-
-    confirmationResult = await signInWithPhoneNumber(
-      auth,
-      phone,
-      verifier
-    );
-
-    $("phoneStep").classList.add("hidden");
-    $("otpStep").classList.remove("hidden");
-    $("otpInput").value = "";
-    $("otpInput").focus();
-
+    confirmationResult = await signInWithPhoneNumber(auth, phone, verifier);
+    $("phoneNumber").value = phone;
+    showOtpStep(phone);
     toast("Verification code sent");
   } catch (error) {
-    console.error("OTP ERROR:", error);
-
-    resetRecaptcha();
+    console.error("OTP SEND ERROR:", error);
     confirmationResult = null;
-
-    let message = "Could not send verification code";
-
-    if (error?.code === "auth/invalid-phone-number") {
-      message = "Invalid phone number";
-    } else if (error?.code === "auth/too-many-requests") {
-      message = "Too many attempts. Please try again later.";
-    } else if (error?.code === "auth/quota-exceeded") {
-      message = "SMS limit exceeded. Please try again later.";
-    } else if (error?.code === "auth/captcha-check-failed") {
-      message = "reCAPTCHA verification failed. Please try again.";
-    }
-
-    toast(message);
+    resetRecaptcha();
+    toast(firebaseAuthMessage(error));
   } finally {
-    if (button) {
-      button.disabled = false;
-      button.textContent = "Send verification code";
-    }
+    setAuthButtonState(button, false, "Send verification code");
   }
 };
 
 window.verifyOTP = async () => {
-  const code = $("otpInput").value.trim();
-
+  const code = $("otpInput")?.value.trim().replace(/\D/g, "");
   if (!confirmationResult) {
     toast("Request a verification code first");
     return;
   }
-
   if (!/^\d{6}$/.test(code)) {
     toast("Enter the 6-digit verification code");
     return;
   }
 
-  const button = document.querySelector(
-    '#otpStep button[onclick="verifyOTP()"]'
-  );
-
-  if (button) {
-    button.disabled = true;
-    button.textContent = "Verifying...";
-  }
+  const button = document.querySelector('#otpStep button[onclick="verifyOTP()"]');
+  setAuthButtonState(button, true, "Verifying...");
 
   try {
     await confirmationResult.confirm(code);
-
     confirmationResult = null;
-
+    resetRecaptcha();
     setView("account");
     toast("Signed in successfully");
   } catch (error) {
     console.error("OTP VERIFY ERROR:", error);
-
-    if (error?.code === "auth/invalid-verification-code") {
-      toast("Invalid verification code");
-    } else if (error?.code === "auth/code-expired") {
-      toast("Verification code expired. Please request a new code.");
+    toast(firebaseAuthMessage(error));
+    if (error?.code === "auth/code-expired") {
       confirmationResult = null;
-    } else {
-      toast("Verification failed. Please try again.");
+      showPhoneStep();
     }
   } finally {
-    if (button) {
-      button.disabled = false;
-      button.textContent = "Verify and continue";
-    }
+    setAuthButtonState(button, false, "Verify and continue");
   }
 };
+
+window.resendOTP = async () => {
+  const phone = normalizePhone($("phoneNumber")?.value);
+  if (!phone) {
+    showPhoneStep();
+    toast("Enter your phone number again");
+    return;
+  }
+  // Firebase requires a new reCAPTCHA verification for a new SMS request.
+  $("otpStep").classList.add("hidden");
+  $("phoneStep").classList.remove("hidden");
+  $("phoneNumber").value = phone;
+  confirmationResult = null;
+  resetRecaptcha();
+  toast("Please complete reCAPTCHA to resend the code");
+};
+
+window.changePhoneNumber = () => {
+  confirmationResult = null;
+  showPhoneStep();
+  $("phoneNumber").focus();
+};
+
+$("otpInput")?.addEventListener("input", e => {
+  e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
+  if (e.target.value.length === 6) {
+    // Keep the explicit button action; this only improves keyboard UX.
+    e.target.blur();
+  }
+});
 
 let voiceRecognition=null;
 window.startVoiceSearch=()=>{
