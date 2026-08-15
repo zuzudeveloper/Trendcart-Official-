@@ -643,21 +643,13 @@ body{
 <section id="signinView" class="hidden fade-up secondary-page">
   <div class="pt-5 flex items-center gap-3"><button onclick="setView('account')" class="w-10 h-10 rounded-xl bg-white border">←</button><div><div class="text-xs uppercase tracking-[.2em] text-blue-600 font-black">Secure sign in</div><h2 class="text-3xl font-black mt-1">Sign in</h2></div></div>
   <div class="mt-5 bg-white border rounded-3xl p-6 max-w-md">
-    <p class="text-sm text-slate-500">A verification code will be sent to your phone number.</p>
-    <div id="phoneStep" class="mt-6">
-      <input id="phoneNumber" type="tel" inputmode="tel" placeholder="+91XXXXXXXXXX" class="w-full h-12 border rounded-xl px-4 outline-none focus:ring-2 focus:ring-blue-500/30">
-      <div id="recaptcha-container" class="mt-4"></div>
-      <button onclick="sendOTP()" class="w-full h-12 mt-4 rounded-xl bg-blue-600 text-white font-black">Send verification code</button>
+    <div class="w-16 h-16 rounded-2xl bg-slate-50 border grid place-items-center mx-auto">
+      <svg viewBox="0 0 24 24" class="w-8 h-8"><path fill="#4285F4" d="M21.35 12.23c0-.78-.07-1.54-.22-2.27H12v4.3h5.23a4.47 4.47 0 0 1-1.94 2.93v2.39h3.14c1.84-1.69 2.92-4.18 2.92-7.35Z"/><path fill="#34A853" d="M12 21.6c2.63 0 4.84-.87 6.45-2.35l-3.14-2.39c-.87.58-1.98.93-3.31.93-2.54 0-4.69-1.72-5.46-4.03H3.3v2.46A9.74 9.74 0 0 0 12 21.6Z"/><path fill="#FBBC05" d="M6.54 13.76A5.85 5.85 0 0 1 6.23 12c0-.61.11-1.21.31-1.76V7.78H3.3A9.75 9.75 0 0 0 2.25 12c0 1.57.38 3.05 1.05 4.22l3.24-2.46Z"/><path fill="#EA4335" d="M12 6.21c1.43 0 2.71.49 3.72 1.45l2.79-2.79C16.84 3.31 14.63 2.4 12 2.4a9.74 9.74 0 0 0-8.7 5.38l3.24 2.46C7.31 7.93 9.46 6.21 12 6.21Z"/></svg>
     </div>
-    <div id="otpStep" class="hidden mt-6">
-      <div class="text-sm text-slate-500 mb-3">Enter the 6-digit code sent to <span id="otpPhoneDisplay" class="font-black text-slate-700"></span>.</div>
-      <input id="otpInput" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6-digit code" class="w-full h-12 border rounded-xl px-4 outline-none focus:ring-2 focus:ring-blue-500/30 tracking-[.35em] text-center font-black text-lg">
-      <button onclick="verifyOTP()" class="w-full h-12 mt-4 rounded-xl bg-blue-600 text-white font-black">Verify and continue</button>
-      <div class="grid grid-cols-2 gap-3 mt-3">
-        <button type="button" onclick="changePhoneNumber()" class="h-11 rounded-xl border font-black text-sm">Change number</button>
-        <button type="button" onclick="resendOTP()" class="h-11 rounded-xl border font-black text-sm">Resend code</button>
-      </div>
-    </div>
+    <h3 class="text-xl font-black text-center mt-4">Continue with Google</h3>
+    <p class="text-sm text-slate-500 text-center mt-2">Sign in securely with your Google account. After signing in, you can add your mobile number and delivery addresses in Account.</p>
+    <button id="googleSignInBtn" onclick="googleSignIn()" class="w-full h-12 mt-6 rounded-xl bg-slate-950 text-white font-black">Continue with Google</button>
+    <p class="text-[11px] text-slate-400 text-center mt-3">No SMS or phone OTP is required for sign-in.</p>
   </div>
 </section>
 <section id="addressView" class="hidden fade-up secondary-page">
@@ -720,7 +712,7 @@ body{
 
 <script type="module">
 import {initializeApp} from "https://www.gstatic.com/firebasejs/12.1.0/firebase-app.js";
-import {getAuth,RecaptchaVerifier,signInWithPhoneNumber,onAuthStateChanged,signOut} from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
+import {getAuth,GoogleAuthProvider,signInWithPopup,onAuthStateChanged,signOut,updateProfile} from "https://www.gstatic.com/firebasejs/12.1.0/firebase-auth.js";
 import {getFirestore,collection,doc,addDoc,setDoc,getDoc,getDocs,updateDoc,onSnapshot,query,where,serverTimestamp} from "https://www.gstatic.com/firebasejs/12.1.0/firebase-firestore.js";
 
 const firebaseConfig={
@@ -734,7 +726,7 @@ const firebaseConfig={
 };
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app);
 
-let currentUser=null,confirmationResult=null,recaptcha=null;
+let currentUser=null,currentProfile=null;
 let products=[],cart=JSON.parse(localStorage.getItem("tc_cart")||"[]");
 let wishlist=JSON.parse(localStorage.getItem("tc_wishlist")||"[]");
 let selectedAddress=JSON.parse(localStorage.getItem("tc_address")||"null");
@@ -748,174 +740,102 @@ function updateBadge(){let n=cart.reduce((a,x)=>a+x.qty,0),b=$("cartBadge");b.te
 function closeModal(id){$(id).classList.remove("open")}
 window.closeModal=closeModal;
 
-onAuthStateChanged(auth,async u=>{currentUser=u;updateAccount();if(u){await loadWishlist();await loadAddresses();}else{selectedAddress=null}});
-function updateAccount(){if(currentUser){$("accountPhone").textContent=currentUser.phoneNumber||"Signed in";$("accountStatus").textContent="Your account is ready";$("authButton").textContent="Sign out"}else{$("accountPhone").textContent="Guest";$("accountStatus").textContent="Sign in to manage orders and addresses";$("authButton").textContent="Sign in"}}
+let googleProvider = new GoogleAuthProvider();
+googleProvider.setCustomParameters({prompt:"select_account"});
+
+onAuthStateChanged(auth,async u=>{
+  currentUser=u;
+  currentProfile=null;
+  if(u){
+    await loadUserProfile();
+    await loadWishlist();
+    await loadAddresses();
+  } else {
+    selectedAddress=null;
+  }
+  updateAccount();
+});
+
+async function loadUserProfile(){
+  if(!currentUser)return null;
+  const ref=doc(db,"users",currentUser.uid);
+  const snap=await getDoc(ref);
+  currentProfile=snap.exists()?{id:snap.id,...snap.data()}:{id:currentUser.uid};
+  return currentProfile;
+}
+
+function updateAccount(){
+  if(currentUser){
+    const name=currentProfile?.displayName||currentUser.displayName||"Google account";
+    const phone=currentProfile?.phone||currentUser.phoneNumber||"No mobile number added";
+    $("accountPhone").textContent=name;
+    $("accountStatus").textContent=phone;
+    $("authButton").textContent="Sign out";
+    renderAccountContent();
+  }else{
+    $("accountPhone").textContent="Guest";
+    $("accountStatus").textContent="Sign in with Google to manage your account";
+    $("authButton").textContent="Sign in with Google";
+    if($("accountContent"))$("accountContent").innerHTML=`<div class="bg-blue-50 border border-blue-100 rounded-3xl p-5"><div class="font-black">Sign in to your account</div><p class="text-sm text-slate-600 mt-1">Use your Google account. You can add your mobile number and delivery addresses after signing in.</p><button onclick="openLogin()" class="w-full mt-4 h-12 rounded-xl bg-blue-600 text-white font-black">Continue with Google</button></div>`;
+  }
+}
+
+function renderAccountContent(){
+  if(!$("accountContent")||!currentUser)return;
+  const name=currentProfile?.displayName||currentUser.displayName||"";
+  const email=currentUser.email||"";
+  const phone=currentProfile?.phone||currentUser.phoneNumber||"";
+  $("accountContent").innerHTML=`<div class="bg-white border rounded-3xl p-5 space-y-5">
+    <div><h3 class="text-xl font-black">Account details</h3><p class="text-sm text-slate-500 mt-1">Your Google account is used for sign-in. Add your mobile number and profile details here.</p></div>
+    <div class="grid gap-3">
+      <label class="text-sm font-bold">Name<input id="profileName" value="${esc(name)}" class="w-full h-12 border rounded-xl px-4 mt-1"></label>
+      <label class="text-sm font-bold">Google email<input value="${esc(email)}" disabled class="w-full h-12 border rounded-xl px-4 mt-1 bg-slate-50 text-slate-500"></label>
+      <label class="text-sm font-bold">Mobile number<input id="profilePhone" type="tel" inputmode="tel" value="${esc(phone)}" placeholder="Enter mobile number" class="w-full h-12 border rounded-xl px-4 mt-1"></label>
+      <button onclick="saveProfile()" class="h-12 rounded-xl bg-blue-600 text-white font-black">Save account details</button>
+    </div>
+    <div class="border-t pt-5"><div class="font-black">Google sign-in</div><div class="text-sm text-slate-500 mt-1">Signed in securely with Google.</div></div>
+  </div>`;
+}
 
 window.handleAuth=async()=>{if(currentUser){await signOut(auth);toast("Signed out")}else{openLogin()}};
 function openLogin(){setView("signin")}
 window.openLogin=openLogin;
-function resetRecaptcha() {
-  try {
-    if (recaptcha) recaptcha.clear();
-  } catch (e) {
-    console.warn("reCAPTCHA cleanup:", e);
-  }
-  recaptcha = null;
-  const container = $("recaptcha-container");
-  if (container) container.innerHTML = "";
-}
 
-async function createRecaptcha() {
-  // Firebase Phone Auth requires a fresh verifier after a failed/expired attempt.
-  resetRecaptcha();
-  recaptcha = new RecaptchaVerifier(auth, "recaptcha-container", {
-    size: "normal",
-    callback: () => console.log("reCAPTCHA verified"),
-    "expired-callback": () => {
-      toast("reCAPTCHA expired. Please verify again.");
-      resetRecaptcha();
-    },
-    "error-callback": () => {
-      toast("reCAPTCHA could not be loaded. Check your domain and try again.");
-      resetRecaptcha();
-    }
-  });
-  await recaptcha.render();
-  return recaptcha;
-}
-
-function normalizePhone(value) {
-  const phone = String(value || "").trim().replace(/[\s()-]/g, "");
-  if (!phone.startsWith("+")) return null;
-  if (!/^\+[1-9]\d{7,14}$/.test(phone)) return null;
-  return phone;
-}
-
-function setAuthButtonState(button, disabled, text) {
-  if (!button) return;
-  button.disabled = disabled;
-  button.textContent = text;
-}
-
-function showOtpStep(phone) {
-  $("phoneStep").classList.add("hidden");
-  $("otpStep").classList.remove("hidden");
-  $("otpPhoneDisplay").textContent = phone;
-  $("otpInput").value = "";
-  setTimeout(() => $("otpInput")?.focus(), 50);
-}
-
-function showPhoneStep() {
-  $("otpStep").classList.add("hidden");
-  $("phoneStep").classList.remove("hidden");
-  $("otpInput").value = "";
-  resetRecaptcha();
-}
-
-function firebaseAuthMessage(error) {
-  const code = error?.code || "";
-  const messages = {
-    "auth/invalid-phone-number": "Invalid phone number. Use +91XXXXXXXXXX format.",
-    "auth/missing-phone-number": "Enter your phone number first.",
-    "auth/too-many-requests": "Too many attempts. Please wait and try again.",
-    "auth/quota-exceeded": "SMS quota exceeded. Please try again later.",
-    "auth/captcha-check-failed": "reCAPTCHA verification failed. Please try again.",
-    "auth/operation-not-allowed": "Phone sign-in is not enabled in Firebase Console.",
-    "auth/invalid-verification-code": "Invalid verification code.",
-    "auth/code-expired": "That code expired. Request a new code.",
-    "auth/network-request-failed": "Network error. Check your connection and try again.",
-    "auth/billing-not-enabled": "Firebase billing/SMS setup is not enabled for this project."
-  };
-  return messages[code] || error?.message || "Authentication failed. Please try again.";
-}
-
-window.sendOTP = async () => {
-  const phone = normalizePhone($("phoneNumber")?.value);
-  if (!phone) {
-    toast("Use a valid number with country code, e.g. +91XXXXXXXXXX");
-    return;
-  }
-
-  const button = document.querySelector('#phoneStep button[onclick="sendOTP()"]');
-  setAuthButtonState(button, true, "Sending...");
-
-  try {
-    const verifier = await createRecaptcha();
-    confirmationResult = await signInWithPhoneNumber(auth, phone, verifier);
-    $("phoneNumber").value = phone;
-    showOtpStep(phone);
-    toast("Verification code sent");
-  } catch (error) {
-    console.error("OTP SEND ERROR:", error);
-    confirmationResult = null;
-    resetRecaptcha();
-    toast(firebaseAuthMessage(error));
-  } finally {
-    setAuthButtonState(button, false, "Send verification code");
-  }
-};
-
-window.verifyOTP = async () => {
-  const code = $("otpInput")?.value.trim().replace(/\D/g, "");
-  if (!confirmationResult) {
-    toast("Request a verification code first");
-    return;
-  }
-  if (!/^\d{6}$/.test(code)) {
-    toast("Enter the 6-digit verification code");
-    return;
-  }
-
-  const button = document.querySelector('#otpStep button[onclick="verifyOTP()"]');
-  setAuthButtonState(button, true, "Verifying...");
-
-  try {
-    await confirmationResult.confirm(code);
-    confirmationResult = null;
-    resetRecaptcha();
+window.googleSignIn=async()=>{
+  const button=document.querySelector('#googleSignInBtn');
+  if(button){button.disabled=true;button.textContent="Signing in...";}
+  try{
+    const result=await signInWithPopup(auth,googleProvider);
+    const u=result.user;
+    const ref=doc(db,"users",u.uid);
+    const snap=await getDoc(ref);
+    const existing=snap.exists()?snap.data():{};
+    await setDoc(ref,{uid:u.uid,displayName:u.displayName||existing.displayName||"",email:u.email||existing.email||"",photoURL:u.photoURL||existing.photoURL||"",phone:existing.phone||"",createdAt:existing.createdAt||serverTimestamp(),updatedAt:serverTimestamp()},{merge:true});
+    await loadUserProfile();
     setView("account");
-    toast("Signed in successfully");
-  } catch (error) {
-    console.error("OTP VERIFY ERROR:", error);
-    toast(firebaseAuthMessage(error));
-    if (error?.code === "auth/code-expired") {
-      confirmationResult = null;
-      showPhoneStep();
-    }
-  } finally {
-    setAuthButtonState(button, false, "Verify and continue");
-  }
+    toast("Signed in with Google");
+  }catch(error){
+    console.error("GOOGLE SIGN-IN ERROR:",error);
+    let message="Google sign-in failed. Please try again.";
+    if(error?.code==="auth/popup-closed-by-user")message="Sign-in cancelled.";
+    else if(error?.code==="auth/popup-blocked")message="Please allow pop-ups for Google sign-in.";
+    else if(error?.code==="auth/unauthorized-domain")message="This website domain is not authorized in Firebase.";
+    else if(error?.code==="auth/account-exists-with-different-credential")message="This email already uses another sign-in method.";
+    toast(message);
+  }finally{if(button){button.disabled=false;button.textContent="Continue with Google";}}
 };
 
-window.resendOTP = async () => {
-  const phone = normalizePhone($("phoneNumber")?.value);
-  if (!phone) {
-    showPhoneStep();
-    toast("Enter your phone number again");
-    return;
-  }
-  // Firebase requires a new reCAPTCHA verification for a new SMS request.
-  $("otpStep").classList.add("hidden");
-  $("phoneStep").classList.remove("hidden");
-  $("phoneNumber").value = phone;
-  confirmationResult = null;
-  resetRecaptcha();
-  toast("Please complete reCAPTCHA to resend the code");
+window.saveProfile=async()=>{
+  if(!currentUser)return openLogin();
+  const name=$("profileName")?.value.trim()||"";
+  const phone=$("profilePhone")?.value.trim()||"";
+  if(phone && !/^[+0-9][0-9\s()\-]{6,19}$/.test(phone))return toast("Enter a valid mobile number");
+  try{
+    if(name && name!==currentUser.displayName)await updateProfile(currentUser,{displayName:name});
+    await setDoc(doc(db,"users",currentUser.uid),{uid:currentUser.uid,displayName:name,email:currentUser.email||"",photoURL:currentUser.photoURL||"",phone,updatedAt:serverTimestamp()},{merge:true});
+    await loadUserProfile();updateAccount();toast("Account details saved");
+  }catch(e){console.error(e);toast("Could not save account details")}
 };
-
-window.changePhoneNumber = () => {
-  confirmationResult = null;
-  showPhoneStep();
-  $("phoneNumber").focus();
-};
-
-$("otpInput")?.addEventListener("input", e => {
-  e.target.value = e.target.value.replace(/\D/g, "").slice(0, 6);
-  if (e.target.value.length === 6) {
-    // Keep the explicit button action; this only improves keyboard UX.
-    e.target.blur();
-  }
-});
 
 let voiceRecognition=null;
 window.startVoiceSearch=()=>{
@@ -1030,7 +950,7 @@ window.checkout=async()=>{
  let items=cart.map(x=>{let p=products.find(a=>a.id===x.id);return p?{productId:p.id,name:p.name,price:Number(p.price||0),quantity:x.qty,image:p.image||""}:null}).filter(Boolean);
  let total=items.reduce((s,x)=>s+x.price*x.quantity,0);
  try{
-  let ref=await addDoc(collection(db,"orders"),{userId:currentUser.uid,phone:currentUser.phoneNumber||"",items,total,address:selectedAddress,status:"pending",statusColor:"yellow",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
+  let ref=await addDoc(collection(db,"orders"),{userId:currentUser.uid,phone:currentProfile?.phone||currentUser.phoneNumber||"",items,total,address:selectedAddress,status:"pending",statusColor:"yellow",createdAt:serverTimestamp(),updatedAt:serverTimestamp()});
   cart=[];saveCart();toast("Order placed");setView("account");showOrders();
   console.info("Order created:",ref.id);
  }catch(e){console.error(e);toast("Could not place order")}
